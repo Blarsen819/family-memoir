@@ -127,6 +127,27 @@
       background: #fff;
     }
 
+    .signup-box {
+      display: none;
+      text-align: left;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .signup-box label {
+      font-weight: 600;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .signup-box input {
+      width: 100%;
+      padding: 14px;
+      font-size: 1.1rem;
+      border-radius: 10px;
+      border: 1px solid #d5cabd;
+      margin-bottom: 14px;
+    }
+
     .status {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 1.05rem;
@@ -153,9 +174,20 @@
 
     <div class="timer" id="timerDisplay"></div>
 
+    <!-- Auto-Signup Form (shown when no ?u= ID is in the URL) -->
+    <div class="signup-box" id="signupSection">
+      <label for="signupName">Your Name</label>
+      <input id="signupName" type="text" placeholder="e.g., Grandma Mary" />
+      <label for="signupEmail">Your Email (for weekly question reminders)</label>
+      <input id="signupEmail" type="email" placeholder="mary@example.com" />
+      <button class="btn btn-record" id="signupBtn">Start My Stories</button>
+    </div>
+
+    <!-- Recording Controls -->
     <button class="btn btn-record" id="recordBtn" style="display:none;">Tap to Start Recording</button>
     <button class="btn btn-stop" id="stopBtn" style="display:none;">Tap When Finished</button>
 
+    <!-- Review & Save Section -->
     <div id="reviewSection" style="display:none;">
       <audio id="audioPlayback" controls></audio>
       <div class="consent-box">
@@ -189,176 +221,4 @@
 
     const greetingText = document.getElementById("greetingText");
     const progressText = document.getElementById("progressText");
-    const promptText = document.getElementById("promptText");
-    const timerDisplay = document.getElementById("timerDisplay");
-    const recordBtn = document.getElementById("recordBtn");
-    const stopBtn = document.getElementById("stopBtn");
-    const reviewSection = document.getElementById("reviewSection");
-    const audioPlayback = document.getElementById("audioPlayback");
-    const fsConsent = document.getElementById("fsConsent");
-    const saveBtn = document.getElementById("saveBtn");
-    const redoBtn = document.getElementById("redoBtn");
-    const statusBox = document.getElementById("statusBox");
-
-    function showStatus(msg, type = "info") {
-      statusBox.textContent = msg;
-      statusBox.className = `status ${type}`;
-    }
-
-    function hideStatus() {
-      statusBox.className = "status";
-      statusBox.textContent = "";
-    }
-
-    function startTimer() {
-      secondsElapsed = 0;
-      timerDisplay.textContent = "Recording • 0:00";
-      timerInterval = setInterval(() => {
-        secondsElapsed++;
-        const mins = Math.floor(secondsElapsed / 60);
-        const secs = String(secondsElapsed % 60).padStart(2, "0");
-        timerDisplay.textContent = `Recording • ${mins}:${secs}`;
-      }, 1000);
-    }
-
-    function stopTimer() {
-      if (timerInterval) {
-        clearInterval(timerInterval);
-        timerInterval = null;
-      }
-    }
-
-    function getSupportedMimeType() {
-      const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
-      return types.find(t => MediaRecorder.isTypeSupported(t)) || "";
-    }
-
-    async function loadQuestion() {
-      if (!userId) {
-        progressText.textContent = "Personal Link Needed";
-        promptText.textContent = "Please open the personal link sent to your email to record your story.";
-        return;
-      }
-
-      try {
-        const res = await fetch(`${APPS_SCRIPT_URL}?u=${encodeURIComponent(userId)}`);
-        const data = await res.json();
-
-        if (data.status === "complete") {
-          greetingText.textContent = `Thank you, ${data.name}!`;
-          progressText.textContent = "All 20 Stories Complete";
-          promptText.textContent = "You have answered every question. We can't wait to put your book together!";
-          return;
-        }
-
-        if (data.status !== "ok") {
-          throw new Error(data.message || "Could not load your question.");
-        }
-
-        currentStory = data;
-        greetingText.textContent = `Hi ${data.name}`;
-        progressText.textContent = `Question ${data.questionNumber} of 20 • ${data.title}`;
-        promptText.textContent = data.promptText;
-        recordBtn.style.display = "block";
-      } catch (err) {
-        progressText.textContent = "Oops!";
-        promptText.textContent = "We couldn't load your question right now.";
-        showStatus(err.message, "error");
-      }
-    }
-
-    recordBtn.addEventListener("click", async () => {
-      hideStatus();
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const mime = getSupportedMimeType();
-        mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-        audioMimeType = mediaRecorder.mimeType || mime || "audio/webm";
-        audioChunks = [];
-
-        mediaRecorder.ondataavailable = (e) => {
-          if (e.data.size > 0) audioChunks.push(e.data);
-        };
-
-        mediaRecorder.onstop = () => {
-          stream.getTracks().forEach(t => t.stop());
-          audioBlob = new Blob(audioChunks, { type: audioMimeType });
-          audioPlayback.src = URL.createObjectURL(audioBlob);
-          stopTimer();
-          timerDisplay.textContent = "Ready to listen & save!";
-          stopBtn.style.display = "none";
-          reviewSection.style.display = "block";
-        };
-
-        mediaRecorder.start();
-        recordBtn.style.display = "none";
-        stopBtn.style.display = "block";
-        startTimer();
-      } catch (err) {
-        showStatus("Please allow microphone access when your phone asks so we can record your voice.", "error");
-      }
-    });
-
-    stopBtn.addEventListener("click", () => {
-      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
-    });
-
-    redoBtn.addEventListener("click", () => {
-      stopTimer();
-      timerDisplay.textContent = "";
-      audioBlob = null;
-      audioChunks = [];
-      reviewSection.style.display = "none";
-      recordBtn.style.display = "block";
-      saveBtn.disabled = false;
-      saveBtn.textContent = "Save My Story";
-      hideStatus();
-    });
-
-    saveBtn.addEventListener("click", () => {
-      if (!audioBlob || !currentStory) return;
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving your story...";
-      showStatus("Uploading securely. Please keep this page open for a moment...", "info");
-
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64Audio = reader.result.split(",")[1];
-        const ext = audioMimeType.includes("mp4") ? "m4a" : audioMimeType.includes("ogg") ? "ogg" : "webm";
-        const fileName = `${userId}_Q${String(currentStory.questionNumber).padStart(2, "0")}_${Date.now()}.${ext}`;
-
-        try {
-          const res = await fetch(APPS_SCRIPT_URL, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-              userId: userId,
-              questionNumber: currentStory.questionNumber,
-              title: currentStory.title,
-              fsConsent: fsConsent.value,
-              fileName: fileName,
-              mimeType: audioMimeType,
-              audioBase64: base64Audio
-            })
-          });
-
-          const data = await res.json();
-          if (data.status === "ok") {
-            saveBtn.textContent = "Saved!";
-            showStatus("Story saved! We'll send your next question soon—or refresh this page anytime to keep going.", "success");
-          } else {
-            throw new Error(data.message || "Upload failed");
-          }
-        } catch (err) {
-          saveBtn.disabled = false;
-          saveBtn.textContent = "Try Saving Again";
-          showStatus("Couldn't save just now. Check your connection and tap 'Try Saving Again'.", "error");
-        }
-      };
-      reader.readAsDataURL(audioBlob);
-    });
-
-    loadQuestion();
-  </script>
-</body>
-</html>
+    const promptText = document.getElementById("
